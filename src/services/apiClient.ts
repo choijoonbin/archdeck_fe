@@ -17,18 +17,35 @@ export class ApiError extends Error {
   }
 }
 let csrf: { token: string; headerName: string } | null = null;
+let authGeneration = 0;
 export async function request<T = any>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
+  const generation = authGeneration;
+  const current = () => {
+    if (generation !== authGeneration)
+      throw new ApiError(
+        409,
+        "로그인 상태가 변경됐습니다. 현재 계정에서 다시 시도해 주세요.",
+        [],
+        "auth_state_changed",
+      );
+  };
   const method = options.method || "GET";
   const headers = new Headers(options.headers);
   if (!["GET", "HEAD"].includes(method)) {
-    if (!csrf) csrf = await request("/auth/csrf");
-    headers.set(csrf.headerName || "X-CSRF-TOKEN", csrf.token);
+    let token = csrf;
+    if (!token) {
+      token = await request("/auth/csrf");
+      current();
+      csrf = token;
+    }
+    headers.set(token.headerName || "X-CSRF-TOKEN", token.token);
     if (options.body && !(options.body instanceof URLSearchParams))
       headers.set("Content-Type", "application/json");
   }
+  current();
   const res = await fetch("/api" + path, {
     ...options,
     headers,
@@ -38,6 +55,7 @@ export async function request<T = any>(
       ? AbortSignal.any([options.signal, AbortSignal.timeout(30000)])
       : AbortSignal.timeout(30000),
   });
+  current();
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith("/auth/"))
       window.dispatchEvent(new Event("archdeck-session-expired"));
@@ -73,9 +91,11 @@ export async function request<T = any>(
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
+  current();
   return text ? JSON.parse(text) : undefined;
 }
 export function resetCsrf() {
+  authGeneration += 1;
   csrf = null;
 }
 export const apiService = {

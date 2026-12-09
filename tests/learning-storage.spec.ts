@@ -272,3 +272,60 @@ test("a stale checklist editor preserves its input and rejects a concurrent reco
     ),
   ).toBe("다른 탭의 대상");
 });
+
+test("a delayed API denial from the previous session cannot expire a new login", async ({
+  page,
+}) => {
+  await workspace(page);
+  let release: () => void = () => {};
+  const hold = new Promise<void>((resolve) => (release = resolve));
+  let started: () => void = () => {};
+  const ready = new Promise<void>((resolve) => (started = resolve));
+  let first = true;
+  await page.route("**/api/research/runs", async (route) => {
+    if (first) {
+      first = false;
+      started();
+      await hold;
+      try {
+        await route.fulfill({
+          status: 401,
+          json: { error: "authentication_required" },
+        });
+      } catch {
+        /* Detached old request may be aborted. */
+      }
+    } else await route.fulfill({ json: [] });
+  });
+  await page
+    .locator("nav")
+    .getByRole("button", { name: "리서치 에이전트", exact: true })
+    .click();
+  await ready;
+  await page.getByRole("button", { name: "로그아웃", exact: true }).click();
+  await page.getByLabel("아이디", { exact: true }).fill("reader");
+  await page.getByLabel("비밀번호", { exact: true }).fill("fixture-password");
+  await page.getByRole("button", { name: "로그인", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "로그아웃", exact: true }),
+  ).toBeVisible();
+  const oldDenial = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/research/runs" &&
+      response.status() === 401,
+  );
+  release();
+  await (await oldDenial).finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  await expect(
+    page.getByRole("button", { name: "로그아웃", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "로그인", exact: true }),
+  ).toHaveCount(0);
+});
