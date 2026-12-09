@@ -161,4 +161,4 @@ export async function workspace(page: Page) {
     page.getByRole("heading", { name: "이해하고, 비교하고, 설계하세요." }),
   ).toBeVisible();
 }
-export const storageKey = "archdeck:learning:v2:http://127.0.0.1:5174:reader-1";
+export const storageKey = `archdeck:learning:v2:http://127.0.0.1:${process.env.ARCHDECK_E2E_PORT || 5174}:reader-1`;
