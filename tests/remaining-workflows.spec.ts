@@ -153,7 +153,17 @@ async function setup(page: any, revision = false, reader = false) {
       calls.push(req.postDataJSON());
       data = { id: "r1", status: "queued" };
     } else if (path === "/api/research/candidates") data = [current];
-    else if (path.endsWith("/c1/revision")) {
+    else if (path.endsWith("/c1/review")) {
+      const body = req.postDataJSON();
+      calls.push(body);
+      current = {
+        ...current,
+        candidateVersion: current.candidateVersion + 1,
+        reviewReason: body.reason,
+        reviewerId: "u1",
+      };
+      data = current;
+    } else if (path.endsWith("/c1/revision")) {
       const body = req.postDataJSON();
       calls.push(body);
       current = {
@@ -388,6 +398,56 @@ test("existing topic revision field comparison and stale publish force fresh rev
     path: "artifacts/revision-conflict.png",
     fullPage: true,
   });
+});
+test("saved administrator review note survives refresh without populating a new decision or approving publication", async ({
+  page,
+}) => {
+  const calls = await setup(page);
+  await page
+    .locator("nav")
+    .getByRole("button", { name: "리서치 에이전트", exact: true })
+    .click();
+  const card = page.locator('[data-candidate-id="c1"]');
+  const reason = card.getByLabel("검토 사유", { exact: true });
+  const approval = card.getByLabel(
+    "출처와 주장을 검토했으며 게시를 승인합니다.",
+  );
+  const publish = card.getByRole("button", {
+    name: "승인하고 게시",
+    exact: true,
+  });
+  const savedReason =
+    "공식 원문과 인용을 대조했습니다. 적용 조건은 추가 확인이 필요합니다.";
+  await expect(
+    card.getByRole("region", { name: "최근 관리자 검토", exact: true }),
+  ).toHaveCount(0);
+  await reason.fill(savedReason);
+  await approval.check();
+  await card
+    .getByRole("button", { name: "검토 메모 저장", exact: true })
+    .click();
+  const saved = card.getByRole("region", {
+    name: "최근 관리자 검토",
+    exact: true,
+  });
+  await expect(
+    saved.getByRole("heading", { name: "저장된 검토 메모", exact: true }),
+  ).toBeVisible();
+  await expect(saved.locator("p")).toHaveText(savedReason);
+  await expect(saved.locator("input, textarea, button")).toHaveCount(0);
+  await expect(approval).not.toBeChecked();
+  await expect(publish).toBeDisabled();
+  await reason.fill("아직 저장하지 않은 다음 검토 메모");
+  await expect(saved.locator("p")).toHaveText(savedReason);
+  await page.reload();
+  await expect(saved.locator("p")).toHaveText(savedReason);
+  await expect(reason).toHaveValue("");
+  await expect(approval).not.toBeChecked();
+  await expect(publish).toBeDisabled();
+  expect(calls).toEqual([
+    { action: "comment", candidateVersion: 1, reason: savedReason },
+  ]);
+  await expect(card.locator(".eyebrow")).toContainText("needs_review");
 });
 test("reader navigation exposes learning and excludes research administration", async ({
   page,

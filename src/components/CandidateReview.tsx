@@ -115,6 +115,12 @@ export function CandidateReview({
       </span>
       <h3>{c.title}</h3>
       <p>{c.summary}</p>
+      {typeof c.reviewReason === "string" && c.reviewReason.trim() && (
+        <section aria-label="최근 관리자 검토">
+          <h4>저장된 검토 메모</h4>
+          <p className="preserve-lines">{c.reviewReason}</p>
+        </section>
+      )}
       <EvidenceReview candidate={c} />
       {revision && (
         <section className="revision-review" aria-label="토픽 개정 비교">
