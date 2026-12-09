@@ -56,6 +56,8 @@ npm run test:mock
 
 Git 제외 경로의 0600 JSON 파일에 `baseURL`(기동된 로컬 FE 주소), `username`, `password`, `runId`, `candidateId`를 저장하고 파일 경로만 지정한다. 환경 미설정 시 skip하며 trace·video·자동 실패 스크린샷을 비활성화해 로그인 비밀을 산출물에 넣지 않는다.
 
+한국어 초안 검증에는 선택 필드 `expectedDraftLanguage: "ko"`를 추가한다. 제목·요약·각 주장에 한글이 포함되고 검토 화면에 동일하게 표시되는지 확인하며, 인용문·출처 제목에는 한국어를 강제하지 않고 원문 인용 대조를 유지한다. 이 필드가 없으면 기존 영문 후보도 검사할 수 있다.
+
 ```sh
 ARCHDECK_LIVE_REVIEW_E2E=true ARCHDECK_LIVE_REVIEW_ENV_FILE=/explicit/private/review.json npx playwright test --config tests/live-review.config.ts
 ```
@@ -63,3 +65,5 @@ ARCHDECK_LIVE_REVIEW_E2E=true ARCHDECK_LIVE_REVIEW_ENV_FILE=/explicit/private/re
 실행·후보·문서 인용 연결·Kiro 진단·검토 폼과 게시 초기 비활성 상태, 키보드, 1440·1280·390·320px·200% 확대를 확인한다. 검토 결정과 게시를 실행하지 않는다. 스크린샷과 본문·비밀 없는 검사 요약은 Git 제외 `artifacts/live-review/<runId>/`에 0600으로 보존한다. 이 검사는 관리자 검토 화면 도달을 확인하며 사람이 실제 주장의 사실성을 승인한 것으로 표현하지 않는다.
 
 2026-12-09 실제 Kiro 검토 화면 검사는 공식 RSS1개·모델1회로 생성한 미게시 후보와 저장된 검토 메모를 대상으로 live-review1개를 통과했다. 현재 확인 서비스와 전체 결과는 [BE 실제 검증 기록](https://github.com/choijoonbin/archdeck_be/blob/dev/docs/19-live-kiro-research-verification.md)을 따른다. 로그인 정보는 Git 제외 비공개 파일에서만 확인한다.
+
+현재 한국어 초안은 실제 Kiro1회로 생성한 자료1개·주장3개의 미게시 후보이며, 한국어 필드/화면과 원문 인용을 비교한 live-review1개를 통과했다. 현재 검토 URL은 [한국어 재검증 기록](https://github.com/choijoonbin/archdeck_be/blob/dev/docs/20-korean-draft-verification.md)을 따른다.

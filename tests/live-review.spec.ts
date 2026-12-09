@@ -8,6 +8,7 @@ type ReviewEnvironment = {
   password: string;
   runId: string;
   candidateId: string;
+  expectedDraftLanguage?: "ko";
 };
 
 // Credentials, traces, videos and API response bodies never become test artifacts.
@@ -37,7 +38,9 @@ function readEnvironment(): ReviewEnvironment {
     ) ||
     ![value.runId, value.candidateId].every((id) =>
       /^[A-Za-z0-9_-]{1,80}$/.test(id),
-    )
+    ) ||
+    (value.expectedDraftLanguage !== undefined &&
+      value.expectedDraftLanguage !== "ko")
   )
     throw new Error("Live review environment is missing required fields.");
   let url: URL;
@@ -153,6 +156,20 @@ test("prepared live Kiro run and draft reach the administrator review screen wit
   expect(candidate.claims?.length).toBeGreaterThan(0);
   expect(candidate.issues?.length ?? 0).toBe(0);
   expect(candidate.documents?.length).toBeGreaterThan(0);
+  if (settings.expectedDraftLanguage === "ko") {
+    for (const [field, text] of [
+      ["title", candidate.title],
+      ["summary", candidate.summary],
+      ...candidate.claims.map((claim: any, index: number) => [
+        `claim ${index + 1}`,
+        claim.text,
+      ]),
+    ])
+      expect(
+        typeof text === "string" && /[가-힣]/u.test(text),
+        `Prepared draft ${field} must contain Korean text.`,
+      ).toBe(true);
+  }
   for (const claim of candidate.claims) {
     expect(claim.evidence?.length).toBeGreaterThan(0);
     for (const evidence of claim.evidence) {
@@ -242,6 +259,27 @@ test("prepared live Kiro run and draft reach the administrator review screen wit
   await expect(evidencePanel.locator(".evidence")).toHaveCount(
     candidate.claims.length,
   );
+  if (settings.expectedDraftLanguage === "ko") {
+    const summary = card.locator(":scope > p").first();
+    await expect(summary).toBeVisible();
+    await expect(summary).toHaveText(candidate.summary);
+    for (const [index, claim] of candidate.claims.entries())
+      await expect(
+        evidencePanel.getByRole("heading", {
+          name: `주장 ${index + 1} · ${claim.text}`,
+          exact: true,
+        }),
+      ).toBeVisible();
+  }
+  for (const [index, claim] of candidate.claims.entries()) {
+    const quotes = evidencePanel
+      .locator(".evidence")
+      .nth(index)
+      .locator("blockquote");
+    await expect(quotes).toHaveCount(claim.evidence.length);
+    for (const [quoteIndex, evidence] of claim.evidence.entries())
+      await expect(quotes.nth(quoteIndex)).toHaveText(evidence.quote);
+  }
   await expect(
     evidencePanel
       .getByRole("link", { name: "원문에서 대조 ↗", exact: true })
@@ -336,6 +374,7 @@ test("prepared live Kiro run and draft reach the administrator review screen wit
     candidateVersion: after.candidateVersion,
     collectedDocuments: run.result.documents.length,
     claims: candidate.claims.length,
+    expectedDraftLanguage: settings.expectedDraftLanguage ?? null,
     provider: "kiro",
     cleanupStatus: run.result.usage.providerInfo.cleanupStatus,
     usageStatus: run.result.usage.usageStatus,
