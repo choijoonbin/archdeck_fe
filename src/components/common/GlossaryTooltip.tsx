@@ -1,105 +1,111 @@
-import React, { useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLearning } from "../../context/LearningContext";
-import { BookOpen, ExternalLink, ShieldAlert } from "lucide-react";
-
-interface GlossaryTooltipProps {
-  termId: string;
-  children?: React.ReactNode;
-}
-
-export const GlossaryTooltip: React.FC<GlossaryTooltipProps> = ({
+export function GlossaryTooltip({
   termId,
   children,
-}) => {
-  const { glossaryTerms, setCurrentView } = useLearning();
-  const [isOpen, setIsOpen] = useState(false);
-
-  const termData = glossaryTerms.find(
+}: {
+  termId: string;
+  children?: React.ReactNode;
+}) {
+  const { glossaryTerms, navigate } = useLearning();
+  const term = glossaryTerms.find(
     (g) =>
       g.id.toLowerCase() === termId.toLowerCase() ||
       g.term.toLowerCase() === termId.toLowerCase(),
   );
-
-  if (!termData) {
-    return (
-      <span className="font-mono text-cyan-300 underline decoration-cyan-500/40">
-        {children || termId}
-      </span>
-    );
-  }
-
+  const [open, setOpen] = useState(false),
+    [position, setPosition] = useState({ top: 0, left: 0, width: 300 });
+  const trigger = useRef<HTMLButtonElement>(null),
+    popover = useRef<HTMLSpanElement>(null);
+  const uid = useId();
+  useEffect(() => {
+    if (!open) return;
+    const rect = trigger.current?.getBoundingClientRect();
+    if (rect) {
+      const width = Math.min(320, window.innerWidth - 24);
+      setPosition({
+        width,
+        left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)),
+        top: Math.min(
+          Math.max(12, rect.bottom + 8),
+          Math.max(12, window.innerHeight - 260),
+        ),
+      });
+    }
+    const outside = (e: PointerEvent) => {
+      if (
+        !trigger.current?.contains(e.target as Node) &&
+        !popover.current?.contains(e.target as Node)
+      )
+        setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    const close = () => setOpen(false);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", key);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", key);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [open]);
+  if (!term) return <span>{children || termId}</span>;
   return (
-    <span
-      className="relative inline-block"
-      onMouseEnter={() => setIsOpen(true)}
-      onMouseLeave={() => setIsOpen(false)}
-    >
+    <span className="inline-term">
       <button
+        ref={trigger}
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        onFocus={() => setIsOpen(true)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setIsOpen(false);
-        }}
-        aria-expanded={isOpen}
-        className="font-mono text-cyan-300 hover:text-cyan-200 underline decoration-cyan-500/50 decoration-1 underline-offset-4 font-medium transition-colors cursor-help inline-flex items-center space-x-0.5"
+        className="term-trigger"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls={open ? uid : undefined}
+        onClick={() => setOpen((v) => !v)}
       >
-        <span>{children || termData.term}</span>
+        {children || term.term}
       </button>
-
-      {isOpen && (
-        <div
-          className="absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-80 p-3.5 rounded-xl glass-panel shadow-2xl border border-cyan-500/30 text-left animate-in fade-in zoom-in-95 duration-150 backdrop-blur-md"
-          role="tooltip"
-        >
-          {/* Arrow */}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900"></div>
-
-          <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08] mb-2">
-            <div className="flex items-center space-x-1.5">
-              <BookOpen className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="font-mono font-bold text-xs text-white">
-                {termData.term}
-              </span>
-            </div>
-            {termData.specRef && (
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-950/60 text-cyan-300 border border-cyan-500/20">
-                {termData.specRef}
-              </span>
-            )}
-          </div>
-
-          <p className="text-[11px] text-slate-300 leading-relaxed mb-2">
-            {termData.shortDef}
-          </p>
-
-          {termData.securityRelevance && (
-            <div className="p-2 rounded bg-rose-950/30 border border-rose-500/20 text-[10.5px] text-rose-200/90 leading-tight flex items-start space-x-1.5 mb-2">
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
-              <span>{termData.securityRelevance}</span>
-            </div>
-          )}
-
-          <div className="flex items-center justify-between pt-1 text-[10px] text-slate-400">
-            <span className="text-slate-500">{termData.koreanName}</span>
+      {open &&
+        createPortal(
+          <span
+            ref={popover}
+            id={uid}
+            role="dialog"
+            aria-label={`${term.term} 용어 설명`}
+            className="term-popover"
+            style={{ position: "fixed", ...position, zIndex: 70 }}
+          >
+            <strong>{term.term}</strong>
+            <span>{term.shortDef}</span>
+            {term.securityRelevance && <span>{term.securityRelevance}</span>}
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setCurrentView("glossary");
-                history.replaceState(
-                  {},
-                  "",
-                  "/glossary/" + encodeURIComponent(termData.id),
-                );
+              onClick={() => {
+                setOpen(false);
+                navigate("glossary", term.id);
               }}
-              className="text-cyan-400 hover:text-cyan-300 flex items-center space-x-0.5 underline font-medium"
             >
-              <span>사전에서 보기</span>
-              <ExternalLink className="w-2.5 h-2.5" />
+              사전에서 보기
             </button>
-          </div>
-        </div>
-      )}
+            <button
+              aria-label="용어 설명 닫기"
+              onClick={() => {
+                setOpen(false);
+                trigger.current?.focus();
+              }}
+            >
+              닫기
+            </button>
+          </span>,
+          document.body,
+        )}
     </span>
   );
-};
+}

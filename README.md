@@ -25,23 +25,20 @@ npm run build
 
 ## 구현과 검증
 
-로그인·초기 비밀번호 변경·로그아웃, API 전용 콘텐츠 로딩, 브라우저·계정별 학습 기록, DWP형 메뉴·설정과 관리자 계정·스튜디오·리서치 화면을 구현했다. 내장 src/data는 번들에 import하지 않으며 서버 오류·미인증 상태에서 샘플 fallback하지 않는다. 기존 데이터 소스는 백엔드 이관 대조를 위해 보존한다.
+로그인·초기 비밀번호 변경·로그아웃, API 전용 콘텐츠 로딩, 브라우저·계정별 학습 기록, DWP형 메뉴·설정과 관리자 계정·스튜디오·리서치 화면을 구현했다. 서버 오류·미인증 상태에서 샘플 fallback하지 않는다. 미사용 src/data와 이전 홈·작성모달·헤더는 제거했고 콘텐츠 원본은 BE content-seed.json 하나로 관리한다. 원본 소스 이력은 Git에 보존한다.
 
 ```sh
 npm run build
 npm run format:check
 npx playwright install chromium
-npm run test:e2e
+npm run test:mock
 ```
 
-테스트는 기본 모의 API를 사용한다. 실제 백엔드 통합 테스트는 백엔드 통합 bootstrap으로 생성된 Git 제외 output/integration-env.json과 4400번 백엔드, ARCHDECK_API_TARGET=http://127.0.0.1:4400으로 실행한 5175번 Vite가 필요하며 ARCHDECK_REAL_E2E=true로 명시 실행한다. 테스트는 해당 비밀번호를 출력하거나 저장소에 기록하지 않는다.
+`npm run test:mock`는 모의 API 35개를 실행한다. 저장·복원 실패, 늦은 인증 응답, 교차 탭 편집 충돌, URL/이력/필터, 구조화 작성·인사이트·운영 설정을 포함한다. `ARCHDECK_E2E_PORT`로 검사 포트를 분리하며 실행 중인 서버를 재사용하지 않는다.
 
-```sh
-ARCHDECK_API_TARGET=http://127.0.0.1:4400 npm run dev -- --port 5175
-ARCHDECK_REAL_E2E=true npx playwright test tests/real-backend.spec.ts
-```
+실제 검증은 별도 `*_verify` DB의 BE와 합성 Agent, Git 제외 비밀 파일이 필요하다. `ARCHDECK_REAL_E2E=true`, `ARCHDECK_REAL_ENV_FILE`, `ARCHDECK_REAL_USERNAME`, `ARCHDECK_REAL_URL`, `ARCHDECK_API_TARGET`을 안전하게 주입한다. `real-backend.spec.ts` 4개는 세션·기록·그래프·개정 diff와 출처/경로/구조화 저장을 검사한다. 실서버 검사는 운영 DB를 대상으로 하지 않는다.
 
-기존 모의 API 5개 시나리오와 실제 PostgreSQL 세션 로그인·메모·로그아웃 시나리오를 통과했다. 1440·1280·390·320px, 200% 확대, 야간·우측·상단 메뉴를 점검하고 로컬 artifacts에 스크린샷을 보존했다. 회사망 Azure 호출 검증은 별도 환경에서 수행해야 한다.
+최신 로컬 결과는 모의35개·실제4개와 build/format 통과다. 1440·1280·390·320px, 200% 확대·키보드·테마·배치의 관련 화면을 검증하고 스크린샷은 로컬 artifacts에 둔다. 전체 결과는 [BE 구현 기록](https://github.com/choijoonbin/archdeck_be/blob/dev/docs/17-delivery-and-verification.md), Kiro 추가와 Azure 방화벽 유예는 [모델 문서](https://github.com/choijoonbin/archdeck_be/blob/dev/docs/18-model-provider-extension.md)를 따른다. 원격 GitHub CI는 push 후 별도 확인한다.
 
 ## 흐름도와 토픽 개정
 
@@ -51,4 +48,4 @@ ARCHDECK_REAL_E2E=true npx playwright test tests/real-backend.spec.ts
 
 `tests/remaining-workflows.spec.ts`는 그래프 방향·단계·신뢰 영역·카메라·모바일·테마·확대, 개정 요청·필드 차이·409 재검토, READER 메뉴를 모의 API로 검증한다. 실제 서버 검증과 모의 API 검증을 구분한다. 스크린샷은 추적하지 않는 `artifacts/`에 저장한다.
 
-실제 통합 검증은 `ARCHDECK_REAL_USERNAME`, `ARCHDECK_REAL_URL`, `ARCHDECK_REAL_ENV_FILE`로 계정·서버·Git 제외 비밀 파일을 지정할 수 있다. 준비한 미게시 개정 후보의 `ARCHDECK_REAL_CANDIDATE_ID`를 주면 실제 필드 비교 화면을 읽기 전용으로 검증하며 게시하지 않는다. V8 적용 PostgreSQL 서버와 fixture Agent에서 실제 세션·학습 기록, 그래프 메타데이터·PKCE 거부 분기, 개정 후보 비교 3개를 통과했다. 이 검사는 Azure 실연결을 의미하지 않는다.
+실제 통합 검증은 `ARCHDECK_REAL_USERNAME`, `ARCHDECK_REAL_URL`, `ARCHDECK_REAL_ENV_FILE`로 계정·서버·Git 제외 비밀 파일을 지정할 수 있다. 준비한 미게시 개정 후보의 `ARCHDECK_REAL_CANDIDATE_ID`를 주면 실제 필드 비교 화면을 읽기 전용으로 검증하며 게시하지 않는다. V11 적용 PostgreSQL runtime 역할과 fixture Agent에서 세션·학습 기록, 그래프·PKCE 거부, 개정 후보 비교, 근거·경로·구조화 저장 4개를 통과했다. 이 검사는 Azure 실연결을 의미하지 않는다.

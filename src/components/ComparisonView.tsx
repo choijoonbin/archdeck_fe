@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useLearning } from "../context/LearningContext";
+import { ContentProvenance } from "./common/ContentProvenance";
 import {
   GitCompare,
   CheckCircle2,
@@ -10,16 +11,10 @@ import {
 } from "lucide-react";
 
 export const ComparisonView: React.FC = () => {
-  const { comparisons } = useLearning();
-  const [activeComparisonId, setActiveComparisonId] = useState<string>(
-    decodeURIComponent(location.pathname.split("/")[2] || "") ||
-      comparisons[0]?.id ||
-      "spa-vs-bff",
-  );
-
-  const currentComparison =
-    comparisons.find((c) => c.id === activeComparisonId) || comparisons[0];
-
+  const { comparisons, route, navigate } = useLearning();
+  const currentComparison = route.id
+    ? comparisons.find((c) => c.id === route.id)
+    : comparisons[0];
   const getStatusBadge = (
     status: "positive" | "warning" | "negative" | "neutral",
   ) => {
@@ -55,9 +50,19 @@ export const ComparisonView: React.FC = () => {
   };
 
   if (!currentComparison)
-    return <div className="empty-state">등록된 비교가 없습니다.</div>;
+    return (
+      <div className="empty-state">
+        <h2>
+          {route.id
+            ? "요청한 비교를 찾을 수 없습니다."
+            : "등록된 비교가 없습니다."}
+        </h2>
+        <button onClick={() => navigate("comparisons")}>비교 목록 보기</button>
+      </div>
+    );
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
+      <ContentProvenance content={currentComparison} />
       {/* Top Header & Switcher */}
       <div className="p-6 rounded-2xl glass-card hairline-border">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -83,14 +88,7 @@ export const ComparisonView: React.FC = () => {
             {comparisons.map((comp) => (
               <button
                 key={comp.id}
-                onClick={() => {
-                  setActiveComparisonId(comp.id);
-                  history.replaceState(
-                    {},
-                    "",
-                    "/comparisons/" + encodeURIComponent(comp.id),
-                  );
-                }}
+                onClick={() => navigate("comparisons", comp.id)}
                 className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                   comp.id === currentComparison.id
                     ? "bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-glow-purple"
@@ -105,7 +103,13 @@ export const ComparisonView: React.FC = () => {
       </div>
 
       {/* Comparison Subjects Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div
+        className="grid gap-4"
+        style={{
+          gridTemplateColumns:
+            "repeat(auto-fit, minmax(min(100%, 15rem), 1fr))",
+        }}
+      >
         {currentComparison.subjects.map((subject) => (
           <div
             key={subject.id}
@@ -164,7 +168,13 @@ export const ComparisonView: React.FC = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div
+                className="grid gap-4"
+                style={{
+                  gridTemplateColumns:
+                    "repeat(auto-fit, minmax(min(100%, 15rem), 1fr))",
+                }}
+              >
                 {currentComparison.subjects.map((subj) => {
                   const val = dim.values[subj.id];
                   if (!val) return null;

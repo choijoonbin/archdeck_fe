@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ApiError, request } from "../services/apiClient";
 import type { Topic } from "../types";
+import { EvidenceReview } from "./research/EvidenceReview";
 
 type Diff = {
   candidateVersion: number;
@@ -37,9 +38,12 @@ export function CandidateReview({
   const [diff, setDiff] = useState<Diff | null>(null),
     [diffError, setDiffError] = useState("");
   const revision = c.proposalKind === "topic_revision";
-  const pending = ["awaiting_review", "needs_review", "pending"].includes(
-    c.status,
-  );
+  const pending = [
+    "awaiting_review",
+    "needs_review",
+    "pending",
+    "request_changes",
+  ].includes(c.status);
   const loadDiff = async () => {
     setConfirmed(false);
     setDiff(null);
@@ -111,27 +115,7 @@ export function CandidateReview({
       </span>
       <h3>{c.title}</h3>
       <p>{c.summary}</p>
-      {c.claims?.map((claim: any, i: number) => (
-        <div className="evidence" key={i}>
-          <strong>{claim.text}</strong>
-          {claim.evidence?.map((e: any, j: number) => (
-            <blockquote key={j}>
-              {e.quote}
-              <small>출처 ID: {e.source_id || e.sourceId}</small>
-            </blockquote>
-          ))}
-        </div>
-      ))}
-      <details>
-        <summary>수집 근거와 검증 결과</summary>
-        <pre>
-          {JSON.stringify(
-            { documents: c.documents, issues: c.issues },
-            null,
-            2,
-          )}
-        </pre>
-      </details>
+      <EvidenceReview candidate={c} />
       {revision && (
         <section className="revision-review" aria-label="토픽 개정 비교">
           <h4>필드별 변경 비교</h4>
@@ -273,6 +257,7 @@ export function CandidateReview({
               disabled={
                 busy ||
                 c.issues?.length > 0 ||
+                c.status === "request_changes" ||
                 !confirmed ||
                 !reason.trim() ||
                 (revision &&
@@ -292,6 +277,30 @@ export function CandidateReview({
               }
             >
               승인하고 게시
+            </button>
+            <button
+              disabled={busy || !reason.trim()}
+              onClick={() =>
+                mutate("review", {
+                  action: "request_changes",
+                  candidateVersion: c.candidateVersion,
+                  reason,
+                })
+              }
+            >
+              수정 요청
+            </button>
+            <button
+              disabled={busy || !reason.trim()}
+              onClick={() =>
+                mutate("review", {
+                  action: "comment",
+                  candidateVersion: c.candidateVersion,
+                  reason,
+                })
+              }
+            >
+              검토 메모 저장
             </button>
             <button
               disabled={busy}

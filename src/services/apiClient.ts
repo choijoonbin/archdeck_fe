@@ -1,8 +1,17 @@
-import { Topic, ComparisonMatrix, GlossaryTerm, ChecklistItem } from "../types";
+import {
+  Topic,
+  ComparisonMatrix,
+  GlossaryTerm,
+  ChecklistItem,
+  Insight,
+  LearningPath,
+} from "../types";
 export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public fields: { path: string; message: string }[] = [],
+    public code = "request_failed",
   ) {
     super(message);
   }
@@ -25,7 +34,9 @@ export async function request<T = any>(
     headers,
     credentials: "same-origin",
     cache: "no-store",
-    signal: options.signal || AbortSignal.timeout(30000),
+    signal: options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(30000)])
+      : AbortSignal.timeout(30000),
   });
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith("/auth/"))
@@ -38,7 +49,27 @@ export async function request<T = any>(
           : res.status === 409
             ? "다른 변경이 있습니다. 새로고침 후 다시 확인해 주세요."
             : "요청을 완료하지 못했습니다. 다시 시도해 주세요.";
-    throw new ApiError(res.status, message);
+    let detail: any = {};
+    try {
+      detail = await res.json();
+    } catch {
+      /* Non-JSON upstream failures remain generic. */
+    }
+    const fields = Array.isArray(detail.fields)
+      ? detail.fields
+      : Array.isArray(detail.fieldErrors)
+        ? detail.fieldErrors
+        : [];
+    if (res.status === 400) message = "입력 항목을 확인해 주세요.";
+    throw new ApiError(
+      res.status,
+      message,
+      fields.filter(
+        (v: any) =>
+          typeof v?.path === "string" && typeof v?.message === "string",
+      ),
+      typeof detail.error === "string" ? detail.error : "request_failed",
+    );
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
@@ -48,10 +79,17 @@ export function resetCsrf() {
   csrf = null;
 }
 export const apiService = {
-  getTopics: () => request<Topic[]>("/topics"),
-  getComparisons: () => request<ComparisonMatrix[]>("/comparisons"),
-  getGlossary: () => request<GlossaryTerm[]>("/glossary"),
-  getChecklists: () => request<ChecklistItem[]>("/checklists"),
+  getTopics: (signal?: AbortSignal) => request<Topic[]>("/topics", { signal }),
+  getComparisons: (signal?: AbortSignal) =>
+    request<ComparisonMatrix[]>("/comparisons", { signal }),
+  getGlossary: (signal?: AbortSignal) =>
+    request<GlossaryTerm[]>("/glossary", { signal }),
+  getChecklists: (signal?: AbortSignal) =>
+    request<ChecklistItem[]>("/checklists", { signal }),
+  getLearningPaths: (signal?: AbortSignal) =>
+    request<LearningPath[]>("/learning-paths", { signal }),
+  getInsights: (signal?: AbortSignal) =>
+    request<Insight[]>("/insights", { signal }),
   saveCustomTopic: async (topic: Topic) => {
     await request("/topics", { method: "POST", body: JSON.stringify(topic) });
     return true;

@@ -8,6 +8,7 @@ import { GlossaryView } from "./components/GlossaryView";
 import { ChecklistView } from "./components/ChecklistView";
 import { LearningNotebookView } from "./components/LearningNotebookView";
 import { CommandPalette } from "./components/common/CommandPalette";
+import { LearningPathsView } from "./components/LearningPathsView";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { Insights, Research, Users, Studio } from "./components/AdminViews";
 import {
@@ -161,6 +162,9 @@ const navigation: [View, string, any][] = [
 function LearningHome() {
   const {
     topics,
+    learningPaths,
+    recentTopics = [],
+    navigate,
     completedTopics,
     bookmarks,
     setActiveTopicId,
@@ -184,17 +188,31 @@ function LearningHome() {
           <p>인증과 웹 아키텍처를 단계별 흐름과 비교로 이해하세요.</p>
           <div className="toolbar">
             <span>
-              {completedTopics.length} / {topics.length} 이해 완료
+              {topics.filter((t) => completedTopics.includes(t.id)).length} /{" "}
+              {topics.length} 이해 완료
             </span>
             <span>북마크 {bookmarks.length}개</span>
           </div>
           <button
             className="primary-button"
             onClick={() => {
-              const next =
-                topics.find((t) => !completedTopics.includes(t.id)) ||
-                topics[0];
-              if (next) open(next.id);
+              const recent = recentTopics.find((r) =>
+                topics.some((t) => t.id === r.id),
+              );
+              const order =
+                learningPaths[0]?.topicIds || topics.map((t) => t.id);
+              const next = order.find(
+                (id) =>
+                  topics.some((t) => t.id === id) &&
+                  !completedTopics.includes(id),
+              );
+              if (recent)
+                navigate("topics", recent.id, {
+                  step: recent.step,
+                  tab: recent.tab,
+                });
+              else if (next) navigate("topics", next);
+              else if (topics[0]) open(topics[0].id);
             }}
             disabled={!topics.length}
           >
@@ -212,6 +230,16 @@ function LearningHome() {
             아키텍처 비교하기
           </button>
         </article>
+      </div>
+      <div className="toolbar">
+        <button className="secondary-button" onClick={() => navigate("paths")}>
+          권장 학습 경로 보기
+        </button>
+        <span className="muted">
+          {recentTopics.length
+            ? "마지막 읽은 주제와 단계에서 이어집니다."
+            : "처음 방문하면 권장 순서의 다음 주제로 안내합니다."}
+        </span>
       </div>
       <div className="section-heading">
         <h2>아키텍처 라이브러리</h2>
@@ -254,7 +282,11 @@ function LearningHome() {
 }
 function Shell() {
   const { user, logout } = useAuth();
-  const { preferences: p, setPreferences: set } = useAppearance();
+  const {
+    preferences: p,
+    setPreferences: set,
+    storageError: appearanceError,
+  } = useAppearance();
   const {
     currentView,
     setCurrentView,
@@ -419,6 +451,7 @@ function Shell() {
             <strong>
               {navigation.find((i) => i[0] === currentView)?.[1] ||
                 {
+                  paths: "학습 경로",
                   studio: "콘텐츠 스튜디오",
                   research: "리서치 에이전트",
                   users: "계정 관리",
@@ -478,9 +511,9 @@ function Shell() {
           </div>
         </header>
         <main id="main-content" className="main-content" tabIndex={-1}>
-          {(storageError || actionError) && (
+          {(storageError || appearanceError || actionError) && (
             <div role="alert" className="notice">
-              {storageError || actionError}
+              {storageError || appearanceError || actionError}
             </div>
           )}
           {loading ? (
@@ -500,6 +533,13 @@ function Shell() {
           ) : (
             <>
               {currentView === "home" && <LearningHome />}
+              {currentView === "paths" && <LearningPathsView />}
+              {currentView === "not-found" && (
+                <div className="empty-state">
+                  <h2>페이지를 찾을 수 없습니다.</h2>
+                  <button onClick={() => go("home")}>학습 시작으로 이동</button>
+                </div>
+              )}
               {currentView === "topics" && <ArchitectureFlowViewer />}
               {currentView === "comparisons" && <ComparisonView />}
               {currentView === "glossary" && <GlossaryView />}

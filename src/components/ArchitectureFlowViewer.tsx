@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useLearning } from "../context/LearningContext";
 import {
   Play,
@@ -26,10 +26,16 @@ import {
 import { ArchitectureDiagram } from "./ArchitectureDiagram";
 import { CodeBlock } from "./common/CodeBlock";
 import { GlossaryTooltip } from "./common/GlossaryTooltip";
+import { ContentProvenance } from "./common/ContentProvenance";
+import { InlineTerms } from "./common/InlineTerms";
 
 export const ArchitectureFlowViewer: React.FC = () => {
   const {
     topics,
+    route,
+    setRouteQuery,
+    recordRecent,
+    navigate,
     activeTopicId,
     setActiveTopicId,
     bookmarks,
@@ -43,24 +49,60 @@ export const ArchitectureFlowViewer: React.FC = () => {
     toggleChecklist,
   } = useLearning();
 
-  const currentTopic =
-    topics.find((t) => t.id === activeTopicId || t.slug === activeTopicId) ||
-    topics[0];
+  const currentTopic = activeTopicId
+    ? topics.find((t) => t.id === activeTopicId || t.slug === activeTopicId)
+    : topics[0];
 
-  const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const currentStepIndex = Math.min(
+    route.step,
+    Math.max(0, (currentTopic?.flowSteps?.length || 1) - 1),
+  );
+  const setCurrentStepIndex = (
+    value: number | ((previous: number) => number),
+  ) =>
+    setRouteQuery({
+      step: typeof value === "function" ? value(currentStepIndex) : value,
+    });
   const [isPlaying, setIsPlaying] = useState(false);
-  const [activeTab, setActiveTab] = useState<
-    "overview" | "takeaways" | "tradeoffs" | "code" | "checklists" | "note"
-  >("overview");
+  const activeTab = [
+    "overview",
+    "takeaways",
+    "tradeoffs",
+    "code",
+    "checklists",
+    "note",
+  ].includes(route.tab)
+    ? route.tab
+    : "overview";
+  const setActiveTab = (tab: string) => setRouteQuery({ tab }, false);
   const [localNoteText, setLocalNoteText] = useState("");
   const [isNoteSaved, setIsNoteSaved] = useState(false);
+  const noteBase = useRef(""),
+    noteTopic = useRef<string | undefined>(undefined);
+  const [noteConflict, setNoteConflict] = useState(false);
 
-  // Sync note when active topic changes
   useEffect(() => {
-    setCurrentStepIndex(0);
-    setIsPlaying(false);
-    setLocalNoteText(notes[currentTopic?.id] || "");
-  }, [currentTopic?.id]);
+    const latest = notes[currentTopic?.id] || "";
+    if (
+      noteTopic.current !== currentTopic?.id ||
+      localNoteText === noteBase.current ||
+      localNoteText === latest
+    ) {
+      noteBase.current = latest;
+      setLocalNoteText(latest);
+      setNoteConflict(false);
+    } else {
+      setNoteConflict(true);
+    }
+    if (noteTopic.current !== currentTopic?.id) setIsPlaying(false);
+    noteTopic.current = currentTopic?.id;
+    setIsNoteSaved(false);
+  }, [currentTopic?.id, notes[currentTopic?.id]]);
+
+  useEffect(() => {
+    if (currentTopic)
+      recordRecent(currentTopic.id, currentStepIndex, activeTab);
+  }, [currentTopic?.id, currentStepIndex, activeTab]);
 
   // Auto-play interval
   useEffect(() => {
@@ -80,7 +122,7 @@ export const ArchitectureFlowViewer: React.FC = () => {
     return () => {
       if (interval) clearInterval(interval);
     };
-  }, [isPlaying, currentTopic?.flowSteps?.length || 0]);
+  }, [isPlaying, currentTopic?.flowSteps?.length || 0, currentStepIndex]);
 
   const activeStep = currentTopic?.flowSteps?.[currentStepIndex] ||
     currentTopic?.flowSteps?.[0] || {
@@ -97,8 +139,8 @@ export const ArchitectureFlowViewer: React.FC = () => {
   const isCompleted = completedTopics.includes(currentTopic?.id);
 
   const handleSaveNote = () => {
-    updateNote(currentTopic.id, localNoteText);
-    setIsNoteSaved(true);
+    const saved = updateNote(currentTopic.id, localNoteText, noteBase.current);
+    setIsNoteSaved(saved);
     setTimeout(() => setIsNoteSaved(false), 2000);
   };
 
@@ -124,7 +166,16 @@ export const ArchitectureFlowViewer: React.FC = () => {
   };
 
   if (!currentTopic)
-    return <div className="empty-state">등록된 아키텍처가 없습니다.</div>;
+    return (
+      <div className="empty-state">
+        <h2>
+          {activeTopicId
+            ? "요청한 아키텍처를 찾을 수 없습니다."
+            : "등록된 아키텍처가 없습니다."}
+        </h2>
+        <button onClick={() => navigate("topics")}>아키텍처 목록 보기</button>
+      </div>
+    );
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Top Topic Switcher Strip */}
@@ -352,6 +403,17 @@ export const ArchitectureFlowViewer: React.FC = () => {
         </div>
       </div>
 
+      <ContentProvenance content={currentTopic} />
+      {currentTopic.relatedTopicIds?.length > 0 && (
+        <div className="toolbar">
+          다음 학습:{" "}
+          {currentTopic.relatedTopicIds.map((id) => (
+            <button key={id} onClick={() => navigate("topics", id)}>
+              {topics.find((t) => t.id === id)?.title || id}
+            </button>
+          ))}
+        </div>
+      )}
       {/* Lower Details Tabs */}
       <div className="rounded-2xl glass-card hairline-border overflow-hidden">
         {/* Tab Headers */}
@@ -388,7 +450,9 @@ export const ArchitectureFlowViewer: React.FC = () => {
         <div className="p-6">
           {activeTab === "overview" && (
             <div className="space-y-4 max-w-4xl text-sm text-slate-300 leading-relaxed">
-              <div className="whitespace-pre-line">{currentTopic.overview}</div>
+              <div className="whitespace-pre-line">
+                <InlineTerms text={currentTopic.overview} />
+              </div>
 
               {currentTopic.relatedTermIds.length > 0 && (
                 <div className="mt-6 pt-4 border-t border-white/[0.08]">
@@ -493,6 +557,8 @@ export const ArchitectureFlowViewer: React.FC = () => {
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start space-x-3">
                         <button
+                          aria-label={`${item.title} 개인 점검 표시`}
+                          aria-pressed={isChecked}
                           onClick={() => toggleChecklist(item.id)}
                           className={`mt-0.5 p-1 rounded-md transition-colors ${
                             isChecked
@@ -544,9 +610,28 @@ export const ArchitectureFlowViewer: React.FC = () => {
                 </span>
               </div>
 
+              {noteConflict && (
+                <div className="notice" role="alert">
+                  다른 탭에서 저장된 메모가 변경됐습니다. 작성 중인 입력은
+                  유지했습니다.{" "}
+                  <button
+                    onClick={() => {
+                      const latest = notes[currentTopic.id] || "";
+                      noteBase.current = latest;
+                      setLocalNoteText(latest);
+                      setNoteConflict(false);
+                    }}
+                  >
+                    입력 대신 저장된 메모 불러오기
+                  </button>
+                </div>
+              )}
               <textarea
                 value={localNoteText}
-                onChange={(e) => setLocalNoteText(e.target.value)}
+                onChange={(e) => {
+                  setLocalNoteText(e.target.value);
+                  setIsNoteSaved(false);
+                }}
                 placeholder="예: 우리 프로젝트에서는 BFF를 Next.js Route Handler로 구성하고 Redis Sentinel로 세션을 관리하면 좋겠다..."
                 rows={6}
                 className="w-full p-4 rounded-xl bg-[#090D18] border border-white/[0.08] text-xs sm:text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-500/50 leading-relaxed font-sans"
@@ -564,7 +649,7 @@ export const ArchitectureFlowViewer: React.FC = () => {
                 {isNoteSaved && (
                   <span className="text-xs text-emerald-400 font-mono flex items-center space-x-1">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>저장되었습니다.</span>
+                    <span role="status">이 브라우저에 저장되었습니다.</span>
                   </span>
                 )}
               </div>

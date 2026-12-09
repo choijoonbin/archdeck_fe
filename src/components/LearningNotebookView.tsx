@@ -1,287 +1,391 @@
-import React, { useState } from 'react';
-import { useLearning } from '../context/LearningContext';
-import { 
-  Bookmark, 
-  CheckCircle2, 
-  FileText, 
-  Download, 
-  Upload, 
-  Trash2, 
-  ArrowRight
-} from 'lucide-react';
-
+import React, { useState } from "react";
+import { useLearning } from "../context/LearningContext";
+import { useAuth } from "../context/AuthContext";
+import { BackupPreview } from "../lib/learningStorage";
+export function downloadJson(text: string, name: string) {
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "application/json" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export const LearningNotebookView: React.FC = () => {
-  const { 
-    topics, 
-    bookmarks, 
-    completedTopics, 
-    notes, 
-    updateNote, 
-    toggleBookmark, 
-    toggleCompleted, 
-    setActiveTopicId, 
-    setCurrentView,
-    exportDataJson,
-    importDataJson
-  } = useLearning();
-
-  const [importText, setImportText] = useState('');
-  const [importStatus, setImportStatus] = useState<string | null>(null);
-
-  const bookmarkedTopicList = topics.filter(t => bookmarks.includes(t.id));
-  const completedTopicList = topics.filter(t => completedTopics.includes(t.id));
-  const notesTopicList = topics.filter(t => notes[t.id] && notes[t.id].trim().length > 0);
-
-  const handleExport = () => {
-    const jsonStr = exportDataJson();
-    const blob = new Blob([jsonStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `archdeck-backup-${new Date().toISOString().split('T')[0]}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleImport = () => {
-    if (!importText.trim()) return;
-    const ok = importDataJson(importText);
-    if (ok) {
-      setImportStatus('데이터를 성공적으로 복원했습니다!');
-      setImportText('');
-    } else {
-      setImportStatus('JSON 파싱 실패: 올바른 백업 파일 형식이 아닙니다.');
+  const learning = useLearning();
+  const { user } = useAuth();
+  const {
+    topics,
+    insights,
+    bookmarks,
+    completedTopics,
+    notes,
+    navigate,
+    recentTopics = [],
+    dirty,
+    storageError,
+    recoveryRaw,
+  } = learning;
+  const [text, setText] = useState(""),
+    [preview, setPreview] = useState<BackupPreview | null>(null),
+    [message, setMessage] = useState(""),
+    [confirmed, setConfirmed] = useState(false),
+    [scopeConfirmed, setScopeConfirmed] = useState(false),
+    [deleteConfirmed, setDeleteConfirmed] = useState(false),
+    [mode, setMode] = useState<"replace" | "merge">("replace");
+  const items = [
+    ...topics.map((t) => ({ ...t, view: "topics" as const })),
+    ...insights.map((t) => ({ ...t, view: "insights" as const })),
+  ];
+  const list = (ids: string[], empty: string) =>
+    ids.length ? (
+      <ul className="library-list">
+        {ids.map((id) => {
+          const item = items.find((t) => t.id === id);
+          return (
+            <li key={id}>
+              <button
+                onClick={() => item && navigate(item.view, item.id)}
+                disabled={!item}
+              >
+                {item?.title || `현재 콘텐츠에서 찾을 수 없는 기록: ${id}`}
+              </button>
+              <button
+                aria-label={`${item?.title || id} 북마크 해제`}
+                onClick={() => learning.toggleBookmark(id)}
+              >
+                북마크 해제
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    ) : (
+      <p className="muted">{empty}</p>
+    );
+  const inspect = () => {
+    try {
+      setPreview(learning.previewImport(text));
+      setMessage("");
+      setConfirmed(false);
+      setScopeConfirmed(false);
+    } catch (e) {
+      setPreview(null);
+      setMessage((e as Error).message);
     }
-    setTimeout(() => setImportStatus(null), 3000);
   };
-
-  const handleGoToTopic = (topicId: string) => {
-    setActiveTopicId(topicId);
-    setCurrentView('topics');
+  const restore = () => {
+    if (!preview || !confirmed || (preview.crossAccount && !scopeConfirmed))
+      return;
+    const ok = learning.importDataJson(text, mode, scopeConfirmed);
+    setMessage(
+      ok
+        ? "학습 기록을 이 브라우저에 복원했습니다. 복원 전 기록으로 되돌릴 수 있습니다."
+        : "복원한 기록을 저장하지 못했습니다. 원본과 입력을 유지했습니다.",
+    );
+    if (ok) {
+      setText("");
+      setPreview(null);
+      setConfirmed(false);
+    }
   };
-
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Header */}
-      <div className="p-6 rounded-2xl glass-card hairline-border">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center space-x-2 mb-2">
-              <span className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                <Bookmark className="w-4 h-4" />
-              </span>
-              <span className="text-xs font-mono font-semibold text-amber-300">
-                My Learning Notebook
-              </span>
-            </div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
-              내 학습 서재 & 아키텍처 메모
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              관심 주제 북마크, 학습 진도 및 직접 작성한 기술 아키텍처 노트를 한곳에서 관리하세요.
-            </p>
-          </div>
-
-          {/* Export / Import Button Group */}
-          <div className="flex items-center space-x-2">
+    <section className="space-y-6">
+      <div className="page-title">
+        <span className="eyebrow">MY LIBRARY</span>
+        <h1>내 학습 서재</h1>
+        <p>
+          북마크·메모·학습 진도·개인 점검은 현재 서비스와 계정의 이 브라우저에
+          저장됩니다.
+        </p>
+      </div>
+      {(dirty || storageError) && (
+        <div className="notice" role="alert">
+          <p>
+            {storageError ||
+              "아직 이 브라우저에 저장하지 못한 기록이 있습니다."}
+          </p>
+          <div className="toolbar">
+            <button onClick={() => learning.retrySave()}>저장 다시 시도</button>
             <button
-              onClick={handleExport}
-              className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-slate-200 hairline-border transition-all active:scale-95"
+              onClick={() =>
+                downloadJson(
+                  learning.exportDataJson(),
+                  "archdeck-unsaved-backup.json",
+                )
+              }
             >
-              <Download className="w-3.5 h-3.5 text-cyan-400" />
-              <span>JSON 내보내기</span>
+              현재 입력 JSON 백업
+            </button>
+            <button
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "미저장 입력이 바뀔 수 있습니다. 현재 입력을 백업했나요?",
+                  )
+                )
+                  learning.reloadStored();
+              }}
+            >
+              저장본 다시 읽기
             </button>
           </div>
         </div>
-      </div>
-
-      {/* Grid: Bookmarks & Completed */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Bookmarked Topics */}
-        <div className="p-6 rounded-2xl glass-card hairline-border space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-white flex items-center space-x-2">
-              <Bookmark className="w-4 h-4 text-amber-400" />
-              <span>북마크한 토픽 ({bookmarkedTopicList.length})</span>
-            </h3>
-          </div>
-
-          {bookmarkedTopicList.length === 0 ? (
-            <p className="text-xs text-slate-500 py-6 text-center">
-              북마크한 아키텍처 토픽이 없습니다. 아키텍처 가이드에서 북마크 아이콘을 눌러보세요.
-            </p>
-          ) : (
-            <div className="space-y-2.5">
-              {bookmarkedTopicList.map(topic => (
-                <div
-                  key={topic.id}
-                  className="p-3.5 rounded-xl bg-[#090D18] hairline-border flex items-center justify-between gap-3 group"
-                >
-                  <div className="min-w-0">
-                    <span className="text-xs font-semibold text-white group-hover:text-cyan-300 truncate block">
-                      {topic.title}
-                    </span>
-                    <span className="text-[11px] text-slate-400">
-                      {topic.koreanTitle}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center space-x-2 shrink-0">
-                    <button
-                      onClick={() => handleGoToTopic(topic.id)}
-                      className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] text-xs font-mono text-cyan-400 flex items-center space-x-1"
-                    >
-                      <span>보기</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
-                    <button
-                      onClick={() => toggleBookmark(topic.id)}
-                      className="p-1 text-slate-500 hover:text-rose-400"
-                      title="북마크 해제"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Completed Topics */}
-        <div className="p-6 rounded-2xl glass-card hairline-border space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-white flex items-center space-x-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              <span>학습 완료한 토픽 ({completedTopicList.length}/{topics.length})</span>
-            </h3>
-          </div>
-
-          {completedTopicList.length === 0 ? (
-            <p className="text-xs text-slate-500 py-6 text-center">
-              아직 완료 체크된 토픽이 없습니다. 가이드를 읽고 '이해 완료'를 눌러보세요.
-            </p>
-          ) : (
-            <div className="space-y-2.5">
-              {completedTopicList.map(topic => (
-                <div
-                  key={topic.id}
-                  className="p-3.5 rounded-xl bg-[#090D18] hairline-border flex items-center justify-between gap-3 group"
-                >
-                  <div className="min-w-0">
-                    <span className="text-xs font-semibold text-white group-hover:text-emerald-300 truncate block">
-                      {topic.title}
-                    </span>
-                    <span className="text-[11px] text-slate-400">
-                      {topic.koreanTitle}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center space-x-2 shrink-0">
-                    <button
-                      onClick={() => handleGoToTopic(topic.id)}
-                      className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] text-xs font-mono text-emerald-400 flex items-center space-x-1"
-                    >
-                      <span>복습</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
-                    <button
-                      onClick={() => toggleCompleted(topic.id)}
-                      className="p-1 text-slate-500 hover:text-amber-400"
-                      title="완료 취소"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* User Written Notes Section */}
-      <div className="p-6 rounded-2xl glass-card hairline-border space-y-4">
-        <h3 className="text-base font-bold text-white flex items-center space-x-2">
-          <FileText className="w-4 h-4 text-cyan-400" />
-          <span>작성한 기술 아키텍처 메모 ({notesTopicList.length})</span>
-        </h3>
-
-        {notesTopicList.length === 0 ? (
-          <p className="text-xs text-slate-500 py-8 text-center">
-            작성된 메모가 없습니다. 각 아키텍처 상세 페이지의 '내 학습 메모' 탭에서 메모를 기록해 보세요.
+      )}
+      {recoveryRaw !== null && (
+        <article className="surface">
+          <h2>손상된 원본 보호</h2>
+          <p>
+            기존 원본을 자동으로 덮어쓰지 않았습니다. 먼저 원본을 내려받고
+            검증한 백업으로 복원해 주세요.
           </p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {notesTopicList.map(topic => (
-              <div
-                key={topic.id}
-                className="p-4 rounded-xl bg-[#090D18] hairline-border flex flex-col justify-between space-y-3"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xs font-bold text-white">
-                      {topic.koreanTitle}
-                    </span>
-                    <button
-                      onClick={() => handleGoToTopic(topic.id)}
-                      className="text-[10px] font-mono text-cyan-400 hover:underline"
-                    >
-                      가이드 보기 →
-                    </button>
-                  </div>
-                  <p className="text-xs text-slate-300 whitespace-pre-line leading-relaxed font-sans bg-black/30 p-3 rounded-lg border border-white/[0.04]">
-                    {notes[topic.id]}
-                  </p>
-                </div>
-
-                <div className="text-right">
+          <button
+            onClick={() =>
+              downloadJson(recoveryRaw, "archdeck-original-recovery.json")
+            }
+          >
+            손상 원본 다운로드
+          </button>
+        </article>
+      )}
+      <article className="surface">
+        <h2>최근 열람</h2>
+        {recentTopics.length ? (
+          <ul className="library-list">
+            {recentTopics.map((recent) => {
+              const topic = topics.find((t) => t.id === recent.id);
+              return (
+                <li key={recent.id}>
                   <button
-                    onClick={() => updateNote(topic.id, '')}
-                    className="text-[11px] text-slate-500 hover:text-rose-400 transition-colors"
+                    disabled={!topic}
+                    onClick={() =>
+                      navigate("topics", recent.id, {
+                        tab: recent.tab,
+                        step: recent.step,
+                      })
+                    }
                   >
-                    메모 삭제
+                    {topic?.title || "현재 없는 토픽"} · {recent.step + 1}단계
                   </button>
-                </div>
-              </div>
-            ))}
+                  <time dateTime={recent.viewedAt}>
+                    {new Date(recent.viewedAt).toLocaleString("ko-KR")}
+                  </time>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="muted">최근 읽은 토픽이 없습니다.</p>
+        )}
+      </article>
+      <div className="content-grid">
+        <article className="surface">
+          <h2>북마크 ({bookmarks.length})</h2>
+          {list(bookmarks, "북마크한 지식이 없습니다.")}
+        </article>
+        <article className="surface">
+          <h2>
+            이해 완료 (
+            {topics.filter((t) => completedTopics.includes(t.id)).length}/
+            {topics.length})
+          </h2>
+          <ul className="library-list">
+            {topics
+              .filter((t) => completedTopics.includes(t.id))
+              .map((t) => (
+                <li key={t.id}>
+                  <button onClick={() => navigate("topics", t.id)}>
+                    {t.title}
+                  </button>
+                  <button onClick={() => learning.toggleCompleted(t.id)}>
+                    완료 표시 해제
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </article>
+      </div>
+      <article className="surface">
+        <h2>내 메모</h2>
+        {Object.entries(notes)
+          .filter(([, note]) => note.trim())
+          .map(([id, note]) => {
+            const item = items.find((t) => t.id === id);
+            return (
+              <article key={id} className="note-entry">
+                <h3>
+                  <button
+                    disabled={!item}
+                    onClick={() =>
+                      item && navigate(item.view, id, { tab: "note" })
+                    }
+                  >
+                    {item?.title || `현재 없는 콘텐츠: ${id}`}
+                  </button>
+                </h3>
+                <p className="whitespace-pre-wrap">{note}</p>
+                <button onClick={() => learning.updateNote(id, "")}>
+                  메모 삭제
+                </button>
+              </article>
+            );
+          })}
+      </article>
+      <article className="surface space-y-4">
+        <h2>JSON 백업·복원</h2>
+        <p>
+          북마크·메모·진도·최근 열람·개인 점검만 포함합니다. 서버 콘텐츠·계정
+          비밀번호는 포함하지 않습니다.
+        </p>
+        <button
+          className="secondary-button"
+          onClick={() =>
+            downloadJson(
+              learning.exportDataJson(),
+              "archdeck-learning-backup.json",
+            )
+          }
+        >
+          JSON 내보내기
+        </button>
+        <label>
+          백업 JSON (최대 2MB)
+          <textarea
+            rows={5}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setPreview(null);
+              setConfirmed(false);
+            }}
+            placeholder="여기에 백업 JSON 문자열을 붙여넣으세요..."
+          />
+        </label>
+        <button
+          className="secondary-button"
+          disabled={!text.trim()}
+          onClick={inspect}
+        >
+          복원 미리보기
+        </button>
+        {preview && (
+          <div className="notice">
+            <h3>복원할 기록</h3>
+            {dirty && (
+              <p role="alert">
+                미저장 입력을 JSON으로 백업하고 저장한 뒤 복원해 주세요.
+              </p>
+            )}
+            <p>
+              버전 {preview.version} · 북마크 {preview.counts.bookmarks} · 메모{" "}
+              {preview.counts.notes} · 이해 완료 {preview.counts.completed} ·
+              점검 {preview.counts.checks}
+            </p>
+            {preview.unknownReferences.length > 0 && (
+              <p role="status">
+                현재 콘텐츠에 없는 참조 {preview.unknownReferences.length}개는
+                삭제하지 않고 보존합니다: {preview.unknownReferences.join(", ")}
+              </p>
+            )}
+            <label>
+              적용 방식
+              <select
+                value={mode}
+                onChange={(e) => setMode(e.target.value as "replace" | "merge")}
+              >
+                <option value="replace">현재 기록 교체</option>
+                <option value="merge">
+                  기록 병합 (같은 항목은 백업 값 사용)
+                </option>
+              </select>
+            </label>
+            {preview.crossAccount && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={scopeConfirmed}
+                  onChange={(e) => setScopeConfirmed(e.target.checked)}
+                />
+                다른 서비스·계정 또는 소유자 미확인 백업이며, 내 기록임을
+                확인했습니다.
+              </label>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+              />
+              적용 범위를 확인했습니다. 기존 원본은 복원 전 백업으로 보존합니다.
+            </label>
+            <button
+              className="primary-button"
+              disabled={
+                dirty || !confirmed || (preview.crossAccount && !scopeConfirmed)
+              }
+              onClick={restore}
+            >
+              확인한 기록 복원
+            </button>
           </div>
         )}
-      </div>
-
-      {/* Import JSON Data Box */}
-      <div className="p-6 rounded-2xl glass-card hairline-border space-y-3">
-        <h3 className="text-sm font-bold text-white flex items-center space-x-2">
-          <Upload className="w-4 h-4 text-purple-400" />
-          <span>JSON 데이터 복원 (Import)</span>
-        </h3>
-        <p className="text-xs text-slate-400 leading-relaxed">
-          이전에 내보낸 ArchDeck JSON 백업 문자열을 붙여넣어 학습 상태와 커스텀 토픽을 복원할 수 있습니다.
-        </p>
-
-        <textarea
-          value={importText}
-          onChange={(e) => setImportText(e.target.value)}
-          placeholder="여기에 백업 JSON 문자열을 붙여넣으세요..."
-          rows={3}
-          className="w-full p-3 rounded-xl bg-[#090D18] border border-white/[0.08] text-xs font-mono text-slate-200 focus:outline-none focus:border-purple-500/50"
-        />
-
-        <div className="flex items-center justify-between">
+        {learning.hasRestoreBackup && (
           <button
-            onClick={handleImport}
-            className="px-4 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 font-semibold text-xs border border-purple-500/30 transition-all active:scale-95"
+            onClick={() =>
+              setMessage(
+                learning.undoRestore()
+                  ? "복원 전 원본으로 되돌렸습니다."
+                  : "되돌리지 못했습니다. 현재 기록을 확인해 주세요.",
+              )
+            }
           >
-            데이터 복원하기
+            복원 전 기록으로 되돌리기
           </button>
-
-          {importStatus && (
-            <span className="text-xs font-mono text-cyan-300">
-              {importStatus}
-            </span>
-          )}
-        </div>
-      </div>
-    </div>
+        )}
+        {message && <p role="status">{message}</p>}
+      </article>
+      <article className="surface">
+        <h2>이 기기의 내 기록 지우기</h2>
+        <p>
+          {user?.displayName} 계정의 현재 서비스({location.origin})에서 이
+          브라우저에 저장한 개인 기록과 복원 전 백업만 지웁니다. 다른 계정·서버
+          콘텐츠·화면 설정은 유지됩니다.
+        </p>
+        <button
+          onClick={() =>
+            downloadJson(
+              learning.exportDataJson(),
+              "archdeck-before-delete.json",
+            )
+          }
+        >
+          삭제 전 JSON 백업
+        </button>
+        <label>
+          <input
+            type="checkbox"
+            checked={deleteConfirmed}
+            onChange={(e) => setDeleteConfirmed(e.target.checked)}
+          />
+          삭제 범위를 확인했고 필요한 기록을 백업했습니다.
+        </label>
+        <button
+          className="danger-button"
+          disabled={!deleteConfirmed}
+          onClick={() => {
+            const ok = learning.clearPersonalData();
+            setMessage(
+              ok
+                ? "이 기기의 내 기록을 지웠습니다."
+                : "기록을 지우지 못했습니다.",
+            );
+            if (ok) setDeleteConfirmed(false);
+          }}
+        >
+          내 기록 삭제
+        </button>
+      </article>
+    </section>
   );
 };

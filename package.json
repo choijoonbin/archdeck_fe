@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test",
-    "format:check": "prettier --check src/App.tsx src/context/*.tsx src/services/apiClient.ts src/components/AdminViews.tsx src/components/SettingsPanel.tsx src/index.css src/components/ArchitectureDiagram.tsx src/components/ArchitectureFlowViewer.tsx src/components/CandidateReview.tsx src/types/index.ts tests/remaining-workflows.spec.ts tests/real-backend.spec.ts"
+    "format:check": "prettier --check src/App.tsx src/context src/services src/lib src/types src/components/AdminViews.tsx src/components/SettingsPanel.tsx src/index.css src/components/ArchitectureDiagram.tsx src/components/ArchitectureFlowViewer.tsx src/components/CandidateReview.tsx src/components/ChecklistView.tsx src/components/ComparisonView.tsx src/components/GlossaryView.tsx src/components/LearningNotebookView.tsx src/components/LearningPathsView.tsx src/components/common/CommandPalette.tsx src/components/common/GlossaryTooltip.tsx src/components/common/InlineTerms.tsx src/components/common/ContentProvenance.tsx src/components/studio src/components/insights src/components/research tests playwright.config.ts",
+    "test:mock": "playwright test tests/workspace.spec.ts tests/remaining-workflows.spec.ts tests/learning-storage.spec.ts tests/navigation-learning.spec.ts tests/authoring-insights.spec.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",

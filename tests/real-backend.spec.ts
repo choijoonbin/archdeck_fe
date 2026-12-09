@@ -196,3 +196,72 @@ test("PostgreSQL topic revision candidate renders canonical field differences", 
     fullPage: true,
   });
 });
+
+test("PostgreSQL provenance, learning paths and structured authoring share canonical data", async ({
+  page,
+}) => {
+  await login(page);
+  const topicsResponse = await page.request.get(
+    new URL("/api/topics", page.url()).toString(),
+  );
+  const topics = await topicsResponse.json();
+  expect(topics[0].sources.length).toBeGreaterThan(0);
+  expect(topics[0].reviewedAt).toBeNull();
+  expect(topics[0].reviewStatus).toBe("needs_review");
+  await page.goto(new URL(`/topics/${topics[0].id}`, page.url()).toString());
+  await expect(
+    page.getByRole("heading", { name: "출처와 적용 범위", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("재검토 필요", { exact: true }).first(),
+  ).toBeVisible();
+  await page.goto(new URL("/paths", page.url()).toString());
+  await expect(
+    page.getByRole("heading", { name: "학습 경로", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /다음 학습:/ })).toBeVisible();
+  await page
+    .locator("nav")
+    .getByRole("button", { name: "콘텐츠 스튜디오", exact: true })
+    .click();
+  await page
+    .getByLabel("콘텐츠 유형", { exact: true })
+    .selectOption("glossary");
+  const term = `SyntheticTerm${Date.now()}`;
+  await page.getByLabel("용어", { exact: true }).fill(term);
+  await page
+    .getByLabel("주소 식별자 (slug)", { exact: true })
+    .fill(term.toLowerCase());
+  await page
+    .getByLabel("한국어 이름", { exact: true })
+    .fill("합성 통합 검증 용어");
+  await page
+    .getByLabel("짧은 정의", { exact: true })
+    .fill("실제 제품 지식이 아닌 통합 검증입니다.");
+  await page
+    .getByLabel("상세 정의", { exact: true })
+    .fill("검증 전용 DB에만 저장하고 보관 처리합니다.");
+  await page
+    .getByRole("button", { name: "검증하고 서버 저장", exact: true })
+    .click();
+  await expect(
+    page.getByRole("status", { name: "스튜디오 저장 상태" }),
+  ).toContainText("서버에 저장했습니다.");
+  const response = await page.request.get(
+    new URL("/api/glossary", page.url()).toString(),
+  );
+  const created = (await response.json()).find((v: any) => v.term === term);
+  expect(created).toBeTruthy();
+  expect(created.reviewedAt).toBeNull();
+  const csrf = await (
+    await page.request.get(new URL("/api/auth/csrf", page.url()).toString())
+  ).json();
+  const removed = await page.request.delete(
+    new URL(
+      `/api/glossary/${created.id}?lockVersion=${created.lockVersion}`,
+      page.url(),
+    ).toString(),
+    { headers: { [csrf.headerName]: csrf.token } },
+  );
+  expect(removed.ok()).toBeTruthy();
+});

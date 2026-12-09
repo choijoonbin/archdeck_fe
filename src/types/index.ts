@@ -1,3 +1,61 @@
+export interface LearningPath {
+  id: string;
+  title: string;
+  description: string;
+  topicIds: string[];
+  prerequisites?: Record<string, string[]>;
+}
+export interface ContentSource {
+  url: string;
+  title?: string;
+  publisher?: string;
+  applicableVersion?: string;
+}
+export interface ContentProvenanceData {
+  sources?: ContentSource[];
+  applicableVersion?: string;
+  reviewedAt?: string | null;
+  reviewStatus?: "unreviewed" | "reviewed" | "needs_review";
+  reviewNote?: string;
+  applicability?: string;
+  publication?: {
+    status: "active" | "review_required" | "withdrawn";
+    reason?: string;
+    replacementId?: string;
+    updatedAt?: string;
+  };
+  tags?: string[];
+  lockVersion?: number;
+}
+export interface Insight extends ContentProvenanceData {
+  impact?: string;
+  uncertainty?: string;
+  id: string;
+  title: string;
+  summary: string;
+  domainId?: string;
+  publishedAt?: string;
+  claims?: {
+    text: string;
+    evidence?: { source_id: string; quote: string }[];
+  }[];
+  relatedTopicIds?: string[];
+  relatedComparisonIds?: string[];
+  relatedChecklistIds?: string[];
+}
+export interface ChecklistRecord {
+  target: string;
+  checkedAt: string | null;
+  result: "unverified" | "pass" | "fail" | "not_applicable";
+  note: string;
+}
+export interface RecentTopic {
+  id: string;
+  step: number;
+  tab: string;
+  viewedAt: string;
+}
+
 export type CategoryType =
   | "IAM & Auth"
   | "Frontend Architecture"
@@ -48,7 +106,7 @@ export interface FlowStep {
   activeEdgeIds?: string[];
 }
 
-export interface Topic {
+export interface Topic extends ContentProvenanceData {
   id: string;
   slug: string;
   title: string;
@@ -101,7 +159,7 @@ export interface DecisionGuideRule {
   reason: string;
 }
 
-export interface ComparisonMatrix {
+export interface ComparisonMatrix extends ContentProvenanceData {
   id: string;
   title: string;
   subtitle: string;
@@ -111,7 +169,7 @@ export interface ComparisonMatrix {
   decisionGuide: DecisionGuideRule[];
 }
 
-export interface ChecklistItem {
+export interface ChecklistItem extends ContentProvenanceData {
   id: string;
   category:
     | "XSS Defense"
@@ -127,7 +185,7 @@ export interface ChecklistItem {
   relatedTermIds?: string[];
 }
 
-export interface GlossaryTerm {
+export interface GlossaryTerm extends ContentProvenanceData {
   id: string;
   term: string;
   koreanName: string;
@@ -150,4 +208,6 @@ export interface UserLearningState {
   completedTopics: string[];
   notes: Record<string, string>;
   checklistProgress: Record<string, boolean>;
+  checklistRecords?: Record<string, ChecklistRecord>;
+  recentTopics?: RecentTopic[];
 }

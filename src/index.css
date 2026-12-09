@@ -1325,3 +1325,125 @@ h3 {
   color: #fecdd3 !important;
   border-color: #fb7185 !important;
 }
+
+.library-list {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.7rem;
+}
+.library-list li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.library-list button,
+.note-entry button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.note-entry {
+  border-block-start: 1px solid var(--border, #d7dfeb);
+  padding-block: 1rem;
+}
+.surface label {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 0.7rem;
+}
+.surface label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.surface textarea,
+.surface input:not([type="checkbox"]),
+.surface select {
+  max-width: 100%;
+}
+.danger-button {
+  color: var(--danger, #c02944);
+  border: 1px solid currentColor;
+  padding: 0.5rem 0.8rem;
+  border-radius: 0.5rem;
+}
+.provenance {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .library-list li {
+    align-items: flex-start;
+  }
+  .library-list time {
+    font-size: 0.75rem;
+  }
+}
+.term-trigger {
+  color: var(--accent, #245cf4);
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+  display: inline;
+}
+.term-popover {
+  display: grid;
+  gap: 0.7rem;
+  padding: 1rem;
+  max-height: min(70vh, 25rem);
+  overflow: auto;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border, #d7dfeb);
+  background: var(--surface, #fff);
+  color: var(--text, #14213a);
+  box-shadow: 0 12px 40px #0003;
+  font-size: 0.85rem;
+}
+.search-dialog {
+  width: min(46rem, calc(100vw - 24px));
+  max-height: min(85vh, 55rem);
+  overflow: auto;
+  padding: 1.25rem;
+}
+.search-results {
+  display: grid;
+  gap: 0.6rem;
+}
+.search-results > button {
+  text-align: left;
+  padding: 0.8rem;
+  display: grid;
+  gap: 0.35rem;
+  border: 1px solid var(--border, #d7dfeb);
+  border-radius: 0.6rem;
+  overflow-wrap: anywhere;
+}
+.search-results > button.selected {
+  outline: 2px solid var(--accent, #245cf4);
+  outline-offset: -2px;
+}
+.search-results span {
+  font-size: 0.8rem;
+  color: var(--muted, #53688b);
+}
+.tag-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+.checklist-record {
+  margin-block-start: 1rem;
+}
+.path-list {
+  display: grid;
+  gap: 1rem;
+  padding-inline-start: 1.5rem;
+}
+.path-list li {
+  overflow-wrap: anywhere;
+}
+.path-list span {
+  margin-inline-start: 0.75rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}

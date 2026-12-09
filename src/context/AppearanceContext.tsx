@@ -38,6 +38,23 @@ export function AppearanceProvider({
       return defaults;
     }
   });
+  const [storageError, setStorageError] = useState("");
+  const savePreferences = (value: any) => {
+    const next = sanitize(
+      typeof value === "function" ? value(preferences) : value,
+    );
+    setPreferences(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+      setStorageError("");
+      return true;
+    } catch {
+      setStorageError(
+        "화면 설정을 적용했지만 이 브라우저에 저장하지 못했습니다. 저장 권한을 확인해 주세요.",
+      );
+      return false;
+    }
+  };
   const [systemDark, setSystemDark] = useState(
     matchMedia("(prefers-color-scheme: dark)").matches,
   );
@@ -72,16 +89,14 @@ export function AppearanceProvider({
     root.dataset.density = preferences.density;
     root.dataset.contrast = preferences.highContrast ? "high" : "normal";
     root.dataset.motion = preferences.reduceMotion ? "reduced" : "full";
-    try {
-      localStorage.setItem(key, JSON.stringify(preferences));
-    } catch {}
   }, [preferences, systemDark, key]);
   return (
     <Context.Provider
       value={{
         preferences,
-        setPreferences,
-        reset: () => setPreferences(defaults),
+        setPreferences: savePreferences,
+        storageError,
+        reset: () => savePreferences(defaults),
       }}
     >
       {children}

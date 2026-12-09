@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useLearning } from "../context/LearningContext";
+import { ContentProvenance } from "./common/ContentProvenance";
 import {
   BookOpen,
   Search,
@@ -11,13 +12,19 @@ import {
 } from "lucide-react";
 
 export const GlossaryView: React.FC = () => {
-  const { glossaryTerms, setActiveTopicId, setCurrentView } = useLearning();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
-  const [expandedId, setExpandedId] = useState<string | null>(
-    decodeURIComponent(location.pathname.split("/")[2] || "") || null,
-  );
-
+  const {
+    glossaryTerms,
+    setActiveTopicId,
+    setCurrentView,
+    route,
+    navigate,
+    setRouteQuery,
+  } = useLearning();
+  const searchQuery = route.query;
+  const setSearchQuery = (q: string) => setRouteQuery({ q });
+  const selectedCategory = route.category;
+  const setSelectedCategory = (category: string) => setRouteQuery({ category });
+  const expandedId = route.id || null;
   const categories = [
     { id: "ALL", label: "전체" },
     { id: "Protocol & Spec", label: "프로토콜 & 표준" },
@@ -27,6 +34,7 @@ export const GlossaryView: React.FC = () => {
   ];
 
   const filteredTerms = glossaryTerms.filter((term) => {
+    if (route.id) return term.id === route.id;
     if (selectedCategory !== "ALL" && term.category !== selectedCategory)
       return false;
     if (!searchQuery.trim()) return true;
@@ -41,10 +49,11 @@ export const GlossaryView: React.FC = () => {
     );
   });
 
-  const toggleExpand = (id: string) => {
-    setExpandedId((prev) => (prev === id ? null : id));
-    history.replaceState({}, "", "/glossary/" + encodeURIComponent(id));
-  };
+  const toggleExpand = (id: string) =>
+    navigate("glossary", expandedId === id ? "" : id, {
+      ...route.params,
+      tag: route.tags,
+    });
 
   const handleGoToTopic = (topicId: string) => {
     setActiveTopicId(topicId);
@@ -53,6 +62,12 @@ export const GlossaryView: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
+      {route.id && !glossaryTerms.some((t) => t.id === route.id) && (
+        <div role="alert" className="notice">
+          요청한 용어를 찾을 수 없습니다.{" "}
+          <button onClick={() => navigate("glossary")}>용어 목록 보기</button>
+        </div>
+      )}
       {/* Header & Search */}
       <div className="p-6 rounded-2xl glass-card hairline-border">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -161,6 +176,7 @@ export const GlossaryView: React.FC = () => {
                       <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-line">
                         {term.fullDef}
                       </p>
+                      <ContentProvenance content={term} compact />
                     </div>
 
                     {term.keyPoints.length > 0 && (
